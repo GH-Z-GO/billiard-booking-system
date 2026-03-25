@@ -1,73 +1,73 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import Login from '../views/Login.vue'
+import Layout from '../views/Layout.vue'
+import Dashboard from '../views/Dashboard.vue'
+import UserManage from '../views/UserManage.vue'
+import TableManage from '../views/TableManage.vue'
+import ReservationManage from '../views/ReservationManage.vue'
+import ConsumptionManage from '../views/ConsumptionManage.vue'
+import CoachManage from '../views/CoachManage.vue'
+import NoticeManage from '../views/NoticeManage.vue'
+import StatsManage from '../views/StatsManage.vue'
 
 const routes = [
   {
     path: '/login',
     name: 'Login',
-    component: () => import('@/views/Login.vue')
+    component: Login
   },
   {
     path: '/',
-    redirect: '/layout/dashboard'
-  },
-  {
-    path: '/layout',
-    name: 'Layout',
-    component: () => import('@/views/Layout.vue'),
+    component: Layout,
+    redirect: '/dashboard',
     children: [
       {
         path: 'dashboard',
         name: 'Dashboard',
-        component: () => import('@/views/Dashboard.vue'),
-        meta: { 
-          title: '首页',
-          roles: ['boss', 'admin', 'user']  // 所有角色可见
-        }
+        component: Dashboard,
+        meta: { title: '首页' }
       },
       {
-        path: 'user-manage',
+        path: 'users',
         name: 'UserManage',
-        component: () => import('@/views/UserManage.vue'),
-        meta: { 
-          title: '用户管理',
-          roles: ['boss', 'admin']  // 只有老板和管理员可见
-        }
+        component: UserManage,
+        meta: { title: '用户管理' }
       },
       {
-        path: 'table-manage',
+        path: 'tables',
         name: 'TableManage',
-        component: () => import('@/views/TableManage.vue'),
-        meta: { 
-          title: '台球桌管理',
-          roles: ['boss', 'admin']
-        }
+        component: TableManage,
+        meta: { title: '台球桌管理' }
       },
       {
-        path: 'reservation',
-        name: 'Reservation',
-        component: () => import('@/views/ReservationManage.vue'),
-        meta: { 
-          title: '我的预约',
-          roles: ['boss', 'admin', 'user']  // 所有角色可见
-        }
+        path: 'reservations',
+        name: 'ReservationManage',
+        component: ReservationManage,
+        meta: { title: '预约管理' }
       },
       {
-        path: 'coach-manage',
+        path: 'consumptions',
+        name: 'ConsumptionManage',
+        component: ConsumptionManage,
+        meta: { title: '消费记录' }
+      },
+      {
+        path: 'coaches',
         name: 'CoachManage',
-        component: () => import('@/views/CoachManage.vue'),
-        meta: { 
-          title: '教练管理',
-          roles: ['boss', 'admin']
-        }
+        component: CoachManage,
+        meta: { title: '教练管理' }
+      },
+      {
+        path: 'notices',
+        name: 'NoticeManage',
+        component: NoticeManage,
+        meta: { title: '公告管理' }
       },
       {
         path: 'stats',
-        name: 'Stats',
-        component: () => import('@/views/StatsManage.vue'),
-        meta: { 
-          title: '统计分析',
-          roles: ['boss', 'admin']
-        }
+        name: 'StatsManage',
+        component: StatsManage,
+        meta: { title: '统计分析' }
       }
     ]
   }
@@ -78,36 +78,16 @@ const router = createRouter({
   routes
 })
 
-// 路由守卫 - 检查权限
+// 路由守卫
 router.beforeEach((to, from, next) => {
-  const userStr = localStorage.getItem('user')
-  
-  // 未登录用户访问受保护页面，跳转到登录页
-  if (to.path !== '/login' && !userStr) {
+  const user = localStorage.getItem('user')
+  if (to.path !== '/login' && !user) {
     next('/login')
-    return
+  } else if (to.path === '/login' && user) {
+    next('/dashboard')
+  } else {
+    next()
   }
-  
-  // 已登录用户
-  if (userStr) {
-    try {
-      const user = JSON.parse(userStr)
-      
-      // 检查角色权限
-      if (to.meta.roles && !to.meta.roles.includes(user.role)) {
-        // 无权限跳转到首页
-        next('/layout/dashboard')
-        return
-      }
-    } catch (e) {
-      // JSON解析失败，清除localStorage并跳转登录页
-      localStorage.removeItem('user')
-      next('/login')
-      return
-    }
-  }
-  
-  next()
 })
 
 export default router

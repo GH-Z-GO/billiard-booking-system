@@ -3,150 +3,110 @@
     <el-card>
       <template #header>
         <div class="card-header">
-          <span>{{ isAdmin ? '预约管理' : '我的预约' }}</span>
-          <el-button 
-            v-if="isAdmin" 
-            type="primary" 
-            @click="handleAdd"
-          >
-            新增预约
-          </el-button>
+          <span>预约管理</span>
+          <el-button type="primary" @click="handleAdd">创建预约</el-button>
         </div>
       </template>
       
-      <!-- 搜索表单 -->
+      <!-- 搜索 -->
       <el-form :inline="true" class="search-form">
-        <el-form-item label="台球桌">
-          <el-select 
-            v-model="searchForm.tableId" 
-            placeholder="请选择台球桌" 
-            clearable
-            @change="handleSearch"
-          >
-            <el-option
-              v-for="table in tables"
-              :key="table.id"
-              :label="`${table.tableNo}号桌`"
-              :value="table.id"
-            />
+        <el-form-item label="用户">
+          <el-select v-model="searchForm.userId" placeholder="选择用户" clearable filterable>
+            <el-option v-for="u in userList" :key="u.id" :label="u.nickname || u.username" :value="u.id" />
           </el-select>
         </el-form-item>
-        <el-form-item label="日期">
-          <el-date-picker
-            v-model="searchForm.date"
-            type="date"
-            placeholder="选择日期"
-            format="YYYY-MM-DD"
-            value-format="YYYY-MM-DD"
-            @change="handleSearch"
-          />
+        <el-form-item label="台球桌">
+          <el-select v-model="searchForm.tableId" placeholder="选择台球桌" clearable filterable>
+            <el-option v-for="t in tableList" :key="t.id" :label="t.tableNo + ' - ' + t.type" :value="t.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="状态">
+          <el-select v-model="searchForm.status" placeholder="选择状态" clearable>
+            <el-option label="待确认" :value="0" />
+            <el-option label="已确认" :value="1" />
+            <el-option label="已完成" :value="2" />
+            <el-option label="已取消" :value="3" />
+          </el-select>
         </el-form-item>
         <el-form-item>
-          <el-button @click="handleReset">重置</el-button>
           <el-button type="primary" @click="handleSearch">搜索</el-button>
+          <el-button @click="handleReset">重置</el-button>
         </el-form-item>
       </el-form>
       
-      <!-- 预约列表 -->
-      <el-table :data="filteredReservations" border stripe>
+      <!-- 表格 -->
+      <el-table :data="tableData" stripe border>
         <el-table-column prop="id" label="ID" width="80" />
-        <el-table-column prop="userName" label="用户" width="120">
+        <el-table-column prop="userName" label="用户" width="120" />
+        <el-table-column prop="tableNo" label="台球桌" width="100" />
+        <el-table-column prop="startTime" label="开始时间" width="160">
+          <template #default="{ row }">{{ formatDate(row.startTime) }}</template>
+        </el-table-column>
+        <el-table-column prop="endTime" label="结束时间" width="160">
+          <template #default="{ row }">{{ formatDate(row.endTime) }}</template>
+        </el-table-column>
+        <el-table-column prop="totalFee" label="费用" width="100">
           <template #default="{ row }">
-            {{ row.userName || getUserName(row.userId) }}
+            <span style="color: #E6A23C; font-weight: bold;">¥{{ row.totalFee }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="tableNo" label="台球桌" width="120">
-          <template #default="{ row }">
-            {{ row.tableNo || getTableNo(row.tableId) }}号桌
-          </template>
-        </el-table-column>
-        <el-table-column prop="startTime" label="开始时间" width="180" />
-        <el-table-column prop="endTime" label="结束时间" width="180" />
         <el-table-column prop="status" label="状态" width="100">
           <template #default="{ row }">
-            <el-tag :type="getStatusType(row.status)">
-              {{ getStatusText(row.status) }}
-            </el-tag>
+            <el-tag :type="getStatusType(row.status)">{{ getStatusName(row.status) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" fixed="right" width="180">
+        <el-table-column prop="createTime" label="创建时间" width="160">
+          <template #default="{ row }">{{ formatDate(row.createTime) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="220" fixed="right">
           <template #default="{ row }">
-            <!-- 普通用户只能操作自己的预约 -->
-            <el-button 
-              @click="handleEdit(row)" 
-              type="primary" 
-              size="small"
-              :disabled="!canOperate(row)"
-            >
-              编辑
-            </el-button>
-            <el-button 
-              @click="handleDelete(row)" 
-              type="danger" 
-              size="small"
-              :disabled="!canOperate(row)"
-            >
-              删除
-            </el-button>
+            <el-button type="success" size="small" v-if="row.status === 0" @click="changeStatus(row, 1)">确认</el-button>
+            <el-button type="warning" size="small" v-if="row.status === 1" @click="changeStatus(row, 2)">完成</el-button>
+            <el-button type="info" size="small" v-if="row.status !== 2 && row.status !== 3" @click="changeStatus(row, 3)">取消</el-button>
+            <el-button type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
+            <el-button type="danger" size="small" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
+      
+      <!-- 分页 -->
+      <el-pagination
+        v-model:current-page="pagination.pageNum"
+        v-model:page-size="pagination.pageSize"
+        :total="pagination.total"
+        :page-sizes="[10, 20, 50, 100]"
+        layout="total, sizes, prev, pager, next, jumper"
+        style="margin-top: 20px; justify-content: flex-end;"
+        @size-change="fetchData" @current-change="fetchData"
+      />
     </el-card>
     
-    <!-- 预约表单对话框 -->
-    <el-dialog 
-      v-model="dialogVisible" 
-      :title="dialogTitle" 
-      width="500px"
-      @close="handleDialogClose"
-    >
-      <el-form 
-        ref="formRef" 
-        :model="formData" 
-        :rules="formRules" 
-        label-width="100px"
-      >
-        <el-form-item label="用户" prop="userId" v-if="isAdmin">
-          <el-select 
-            v-model="formData.userId" 
-            placeholder="请选择用户"
-            filterable
-          >
-            <el-option
-              v-for="user in users"
-              :key="user.id"
-              :label="user.name"
-              :value="user.id"
-            />
+    <!-- 添加/编辑弹窗 -->
+    <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑预约' : '创建预约'" width="500px">
+      <el-form ref="formRef" :model="form" :rules="rules" label-width="100px">
+        <el-form-item label="用户" prop="userId">
+          <el-select v-model="form.userId" placeholder="选择用户" filterable>
+            <el-option v-for="u in userList" :key="u.id" :label="u.nickname || u.username" :value="u.id" />
           </el-select>
         </el-form-item>
         <el-form-item label="台球桌" prop="tableId">
-          <el-select v-model="formData.tableId" placeholder="请选择台球桌">
-            <el-option
-              v-for="table in tables"
-              :key="table.id"
-              :label="`${table.tableNo}号桌`"
-              :value="table.id"
-            />
+          <el-select v-model="form.tableId" placeholder="选择台球桌" filterable @change="onTableChange">
+            <el-option v-for="t in tableList.filter(t => t.status === 1)" :key="t.id" :label="t.tableNo + ' - ' + t.type + ' ¥' + t.hourlyRate + '/h'" :value="t.id" />
           </el-select>
         </el-form-item>
         <el-form-item label="开始时间" prop="startTime">
-          <el-date-picker
-            v-model="formData.startTime"
-            type="datetime"
-            placeholder="选择开始时间"
-            format="YYYY-MM-DD HH:mm:ss"
-            value-format="YYYY-MM-DD HH:mm:ss"
-          />
+          <el-date-picker v-model="form.startTime" type="datetime" placeholder="选择开始时间" value-format="YYYY-MM-DD HH:mm:ss" />
         </el-form-item>
         <el-form-item label="结束时间" prop="endTime">
-          <el-date-picker
-            v-model="formData.endTime"
-            type="datetime"
-            placeholder="选择结束时间"
-            format="YYYY-MM-DD HH:mm:ss"
-            value-format="YYYY-MM-DD HH:mm:ss"
-          />
+          <el-date-picker v-model="form.endTime" type="datetime" placeholder="选择结束时间" value-format="YYYY-MM-DD HH:mm:ss" />
+        </el-form-item>
+        <el-form-item label="状态" prop="status">
+          <el-select v-model="form.status" placeholder="选择状态">
+            <el-option label="待确认" :value="0" />
+            <el-option label="已确认" :value="1" />
+            <el-option label="已完成" :value="2" />
+            <el-option label="已取消" :value="3" />
+          </el-select>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -158,247 +118,101 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import request from '@/utils/request'
+import { getReservationList, addReservation, updateReservation, deleteReservation } from '../api/reservation'
+import { getUserAll } from '../api/user'
+import { getTableAll } from '../api/table'
 
-// 当前用户信息
-const user = ref(JSON.parse(localStorage.getItem('user') || '{}'))
-const isAdmin = computed(() => ['boss', 'admin'].includes(user.value.role))
-
-// 列表数据
-const reservations = ref([])
-const users = ref([])
-const tables = ref([])
-
-// 搜索表单
-const searchForm = ref({
-  tableId: null,
-  date: ''
-})
-
-// 对话框
+const tableData = ref([])
+const userList = ref([])
+const tableList = ref([])
 const dialogVisible = ref(false)
-const dialogTitle = ref('新增预约')
+const isEdit = ref(false)
 const formRef = ref(null)
+const pagination = reactive({ pageNum: 1, pageSize: 10, total: 0 })
+const searchForm = reactive({ userId: null, tableId: null, status: null })
+const form = reactive({ id: null, userId: null, tableId: null, startTime: '', endTime: '', status: 0 })
 
-// 表单数据
-const formData = ref({
-  id: null,
-  userId: user.value.id,
-  tableId: null,
-  startTime: '',
-  endTime: ''
-})
-
-// 表单验证规则
-const formRules = {
+const rules = {
   userId: [{ required: true, message: '请选择用户', trigger: 'change' }],
   tableId: [{ required: true, message: '请选择台球桌', trigger: 'change' }],
   startTime: [{ required: true, message: '请选择开始时间', trigger: 'change' }],
   endTime: [{ required: true, message: '请选择结束时间', trigger: 'change' }]
 }
 
-// 计算属性：过滤后的预约列表
-const filteredReservations = computed(() => {
-  return reservations.value
-})
-
-// 判断当前用户是否可以操作该预约
-const canOperate = (row) => {
-  if (isAdmin.value) {
-    return true
-  }
-  return row.userId === user.value.id
-}
-
-// 获取用户名
-const getUserName = (userId) => {
-  const found = users.value.find(u => u.id === userId)
-  return found ? found.name : userId
-}
-
-// 获取桌号
-const getTableNo = (tableId) => {
-  const found = tables.value.find(t => t.id === tableId)
-  return found ? found.tableNo : tableId
-}
-
-// 获取状态类型
-const getStatusType = (status) => {
-  const typeMap = {
-    pending: 'warning',
-    confirmed: 'success',
-    cancelled: 'info',
-    completed: ''
-  }
-  return typeMap[status] || ''
-}
-
-// 获取状态文本
-const getStatusText = (status) => {
-  const textMap = {
-    pending: '待确认',
-    confirmed: '已确认',
-    cancelled: '已取消',
-    completed: '已完成'
-  }
-  return textMap[status] || status
-}
-
-// 加载数据
-const loadReservations = async () => {
+const fetchData = async () => {
   try {
-    const res = await request.get('/reservation/list')
-    reservations.value = res.data || []
-  } catch (error) {
-    console.error('加载预约列表失败', error)
-  }
+    const params = { pageNum: pagination.pageNum, pageSize: pagination.pageSize, ...searchForm }
+    const res = await getReservationList(params)
+    tableData.value = res.data.records || []
+    pagination.total = res.data.total || 0
+  } catch (error) { console.error('获取数据失败:', error) }
 }
 
-const loadUsers = async () => {
-  try {
-    const res = await request.get('/user/list')
-    users.value = res.data || []
-  } catch (error) {
-    console.error('加载用户列表失败', error)
-  }
+const fetchUsers = async () => {
+  try { const res = await getUserAll(); userList.value = res.data || [] } catch (e) { console.error(e) }
 }
 
-const loadTables = async () => {
-  try {
-    const res = await request.get('/table/list')
-    tables.value = res.data || []
-  } catch (error) {
-    console.error('加载台球桌列表失败', error)
-  }
+const fetchTables = async () => {
+  try { const res = await getTableAll(); tableList.value = res.data || [] } catch (e) { console.error(e) }
 }
 
-// 搜索
-const handleSearch = () => {
-  loadReservations()
-}
+const handleSearch = () => { pagination.pageNum = 1; fetchData() }
+const handleReset = () => { searchForm.userId = null; searchForm.tableId = null; searchForm.status = null; handleSearch() }
 
-// 重置
-const handleReset = () => {
-  searchForm.value = {
-    tableId: null,
-    date: ''
-  }
-  loadReservations()
-}
-
-// 新增
 const handleAdd = () => {
-  dialogTitle.value = '新增预约'
-  formData.value = {
-    id: null,
-    userId: isAdmin.value ? null : user.value.id,
-    tableId: null,
-    startTime: '',
-    endTime: ''
-  }
+  isEdit.value = false
+  Object.assign(form, { id: null, userId: null, tableId: null, startTime: '', endTime: '', status: 0 })
   dialogVisible.value = true
 }
 
-// 编辑
 const handleEdit = (row) => {
-  dialogTitle.value = '编辑预约'
-  formData.value = {
-    id: row.id,
-    userId: row.userId,
-    tableId: row.tableId,
-    startTime: row.startTime,
-    endTime: row.endTime
-  }
+  isEdit.value = true
+  Object.assign(form, { ...row })
   dialogVisible.value = true
 }
 
-// 删除
-const handleDelete = async (row) => {
-  try {
-    await ElMessageBox.confirm('确定要删除该预约吗？', '提示', {
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
-      type: 'warning'
-    })
-    
-    await request.delete(`/reservation/${row.id}`)
-    ElMessage.success('删除成功')
-    loadReservations()
-  } catch (error) {
-    if (error !== 'cancel') {
-      console.error('删除预约失败', error)
-    }
-  }
-}
-
-// 提交表单
 const handleSubmit = async () => {
-  if (!formRef.value) return
-  
+  await formRef.value.validate(async (valid) => {
+    if (valid) {
+      try {
+        if (isEdit.value) { await updateReservation(form); ElMessage.success('更新成功') }
+        else { await addReservation(form); ElMessage.success('创建成功') }
+        dialogVisible.value = false
+        fetchData()
+      } catch (error) { console.error('操作失败:', error) }
+    }
+  })
+}
+
+const handleDelete = (row) => {
+  ElMessageBox.confirm('确定要删除该预约吗？', '提示', { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' })
+    .then(async () => {
+      try { await deleteReservation(row.id); ElMessage.success('删除成功'); fetchData() }
+      catch (error) { console.error('删除失败:', error) }
+    }).catch(() => {})
+}
+
+const changeStatus = async (row, status) => {
   try {
-    await formRef.value.validate()
-    
-    if (isAdmin.value) {
-      // 管理员创建预约时设置用户ID
-      if (!formData.value.userId) {
-        ElMessage.error('请选择用户')
-        return
-      }
-    } else {
-      // 普通用户只能给自己预约
-      formData.value.userId = user.value.id
-    }
-    
-    if (formData.value.id) {
-      // 更新
-      await request.put(`/reservation/${formData.value.id}`, formData.value)
-      ElMessage.success('更新成功')
-    } else {
-      // 创建
-      await request.post('/reservation', formData.value)
-      ElMessage.success('预约成功')
-    }
-    
-    dialogVisible.value = false
-    loadReservations()
-  } catch (error) {
-    if (error !== 'cancel') {
-      console.error('提交表单失败', error)
-    }
-  }
+    await updateReservation({ ...row, status })
+    ElMessage.success('状态更新成功')
+    fetchData()
+  } catch (error) { console.error('更新失败:', error) }
 }
 
-// 对话框关闭
-const handleDialogClose = () => {
-  formRef.value?.resetFields()
-}
+const onTableChange = () => {}
 
-// 初始化
-onMounted(() => {
-  loadReservations()
-  if (isAdmin.value) {
-    loadUsers()
-    loadTables()
-  } else {
-    loadTables()
-  }
-})
+const getStatusName = (s) => ({ 0: '待确认', 1: '已确认', 2: '已完成', 3: '已取消' })[s] || s
+const getStatusType = (s) => ({ 0: 'warning', 1: 'primary', 2: 'success', 3: 'info' })[s] || ''
+const formatDate = (d) => d ? new Date(d).toLocaleString('zh-CN') : ''
+
+onMounted(() => { fetchData(); fetchUsers(); fetchTables() })
 </script>
 
 <style scoped>
-.reservation-manage {
-  padding: 0;
-}
-
-.card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.search-form {
-  margin-bottom: 20px;
-}
+.reservation-manage { padding: 0; }
+.card-header { display: flex; justify-content: space-between; align-items: center; }
+.search-form { margin-bottom: 20px; }
 </style>
